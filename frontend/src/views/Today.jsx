@@ -9,7 +9,7 @@ import { useAuth } from '../auth/AuthContext'
 import { useCobros } from './Collections'
 import { COUNTRIES, GOAL_SHARE } from '../data/mock'
 import { Avatar, Button, Card, Empty, Field, Flag, Progress, cx, inputCls } from '../components/ui'
-import { diffDays, fmtTime, rel, startOfMonth, todayLong, at } from '../lib/dates'
+import { diffDays, fmtTime, rel, startOfMonth, todayLong } from '../lib/dates'
 
 const ALERT_UI = {
   hot: { icon: Flame, cls: 'bg-rose-50 text-rose-600', tag: 'Oportunidad' },
@@ -53,10 +53,10 @@ export default function Today() {
     .filter((t) => diffDays(t.at) === 0 || (diffDays(t.at) < 0 && !t.done))
     .sort((a, b) => (a.at < b.at ? -1 : 1))
   const todays = tasks.filter((t) => diffDays(t.at) === 0)
-  // Tareas de los próximos 7 días (p. ej. el próximo contacto agendado al crear un cliente)
+  // Tareas de los próximos 30 días (p. ej. el próximo contacto agendado al crear un cliente)
   const upcoming = data.tasks
     .filter((t) => !t.done && inCountry(contactById[t.contactId]?.country))
-    .filter((t) => diffDays(t.at) >= 1 && diffDays(t.at) <= 7)
+    .filter((t) => diffDays(t.at) >= 1 && diffDays(t.at) <= 30)
     .sort((a, b) => (a.at < b.at ? -1 : 1))
   const doneCount = todays.filter((t) => t.done).length
   // Avisos de cobranza: vencidos, de hoy y de los próximos 2 días (se generan solos desde el plan de cobro)
@@ -230,17 +230,23 @@ function AlertRow({ a }) {
   )
 }
 
+// Fecha local en formato YYYY-MM-DD (para <input type="date">)
+const localDate = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
 function Agenda({ tasks, upcoming = [], late, className }) {
   const { data, contactById, toggleTask, openContact, addTask, inCountry } = useApp()
   const [adding, setAdding] = useState(false)
-  const [form, setForm] = useState({ time: '12:00', contactId: '', title: '', type: 'llamada' })
+  const [form, setForm] = useState({ date: localDate(), time: '12:00', contactId: '', title: '', type: 'llamada' })
   const contacts = data.contacts.filter((c) => inCountry(c.country))
 
   const submit = (e) => {
     e.preventDefault()
-    if (!form.title.trim() || !form.contactId) return
+    if (!form.title.trim() || !form.contactId || !form.date) return
+    const [y, mo, d] = form.date.split('-').map(Number)
     const [h, m] = form.time.split(':').map(Number)
-    addTask({ at: at(0, h, m), type: form.type, contactId: form.contactId, title: form.title.trim() })
+    const when = new Date(y, mo - 1, d, h, m).toISOString()
+    addTask({ at: when, type: form.type, contactId: form.contactId, title: form.title.trim() })
     setForm({ ...form, title: '' })
     setAdding(false)
   }
@@ -257,8 +263,11 @@ function Agenda({ tasks, upcoming = [], late, className }) {
 
       {adding && (
         <form onSubmit={submit} className="anim-fade space-y-3 border-b border-slate-100 bg-slate-50/60 px-5 py-4">
-          <div className="grid grid-cols-[110px_1fr] gap-3">
+          <div className="grid grid-cols-[1fr_110px] gap-3">
+            <Field label="Fecha"><input type="date" className={inputCls} min={localDate()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></Field>
             <Field label="Hora"><input type="time" className={inputCls} value={form.time} onChange={(e) => setForm({ ...form, time: e.target.value })} /></Field>
+          </div>
+          <div>
             <Field label="Tipo">
               <select className={inputCls} value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })}>
                 <option value="llamada">Llamada</option><option value="whatsapp">WhatsApp</option><option value="reunion">Reunión</option><option value="visita">Visita de campo</option>

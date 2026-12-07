@@ -56,10 +56,12 @@ Las fechas de la semilla son **relativas a hoy** (como en el mock), así la agen
 
 Para volver a los datos de demostración: `select public.seed_demo_data();` o `POST /api/admin/reset`.
 
-Después aplica, en orden, las migraciones de [`supabase/migrations/`](supabase/migrations/) (001 → 005).
+Después aplica, en orden, las migraciones de [`supabase/migrations/`](supabase/migrations/) (001 → 009).
 La **004** agrega `users.must_change_password` y la función `create_member_direct` (alta directa con contraseña
 temporal): el backend actual la necesita para iniciar sesión. La **005** agrega `companies.user_onboarding`
 (`invitacion` | `directa`): el método de alta de cada empresa, que fija el super admin.
+La **009** crea `prospect_checks` (calificación del prospecto en Perú: semáforo, consultas a RENIEC/SUNAT y
+verificaciones manuales). Si falta, la app sigue funcionando pero la sección de la ficha responde error.
 
 ### Superadministrador
 
@@ -111,6 +113,7 @@ npm run start:dev         # desarrollo con recarga: http://localhost:4000/api
 | `ALLOW_DEMO_RESET` | Habilita `POST /api/admin/reset`. Por defecto `false` con `NODE_ENV=production` |
 | `RATES_AUTO_SYNC` | Actualiza solo el tipo de cambio desde los bancos centrales (`true`; `false` en pruebas) |
 | `RATES_SYNC_HOURS` | Cada cuántas horas se consulta (`3`) |
+| `DECOLECTA_TOKEN` | (Opcional) Token de [decolecta.com](https://decolecta.com) para la calificación del prospecto: nombre por DNI (RENIEC) y estado del RUC (SUNAT). Plan gratuito: 100 consultas/mes. Vacío = solo verificaciones manuales |
 | `SUPABASE_DB_URL` | (Opcional) Conexión Postgres, solo para `npm run gen:types` |
 
 La configuración se valida al arrancar: si falta una variable o tiene un valor inválido, el servidor

@@ -237,6 +237,13 @@ export function AppProvider({ children }) {
         contacts: d.contacts.map((c) => (c.id === contactId ? { ...c, timeline: [act, ...c.timeline] } : c)),
       }))
 
+    /** Semáforo de la calificación del prospecto, para las listas (el servidor ya lo guardó) */
+    const setProspect = (contactId, prospect) =>
+      setData((d) => ({
+        ...d,
+        contacts: d.contacts.map((c) => (c.id === contactId ? { ...c, prospect } : c)),
+      }))
+
     const snooze = (id, days = 1, { silent = false } = {}) => {
       const until = at(days, 0)
       const local = (d) => ({ ...d, snoozed: { ...d.snoozed, [id]: until } })
@@ -276,6 +283,7 @@ export function AppProvider({ children }) {
       closeModal: () => setModal(null),
       logActivity,
       addSavedActivity,
+      setProspect,
 
       moveDeal(dealId, stage) {
         const deal = dataRef.current.deals.find((x) => x.id === dealId)

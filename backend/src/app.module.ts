@@ -13,6 +13,7 @@ import { ImportsModule } from './modules/imports/imports.module.js'
 import { InvitationsModule } from './modules/invitations/invitations.module.js'
 import { PaymentsModule } from './modules/payments/payments.module.js'
 import { PlatformModule } from './modules/platform/platform.module.js'
+import { ProspectsModule } from './modules/prospects/prospects.module.js'
 import { SettingsModule } from './modules/settings/settings.module.js'
 import { StrategyModule } from './modules/strategy/strategy.module.js'
 import { TasksModule } from './modules/tasks/tasks.module.js'
@@ -27,6 +28,7 @@ import { TemplatesModule } from './modules/templates/templates.module.js'
     BootstrapModule,
     CatalogsModule,
     ContactsModule,
+    ProspectsModule,
     DealsModule,
     PaymentsModule,
     TasksModule,

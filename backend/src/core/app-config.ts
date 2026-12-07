@@ -42,6 +42,8 @@ const envSchema = (isProd: boolean, isTest = false) =>
       // Tipo de cambio oficial (BCV, BCRP, BCB): se consulta al arrancar y cada RATES_SYNC_HOURS horas
       RATES_AUTO_SYNC: bool(!isTest),
       RATES_SYNC_HOURS: z.coerce.number().min(0.25).max(48).default(3),
+      // Calificación del prospecto (Perú): token de https://decolecta.com para RENIEC (DNI) y SUNAT (RUC)
+      DECOLECTA_TOKEN: z.string().trim().optional(),
     })
     .superRefine((e, ctx) => {
       if ((e.REQUIRE_AUTH || isProd) && (e.JWT_SECRET ?? '').length < 32) {
@@ -80,6 +82,8 @@ export class AppConfig {
   /** Trae el tipo de cambio de los bancos centrales en segundo plano (desactivado en pruebas) */
   readonly ratesAutoSync: boolean
   readonly ratesSyncHours: number
+  /** Token de Decolecta (RENIEC / SUNAT). Vacío = la calificación solo usa las verificaciones manuales */
+  readonly decolectaToken: string
 
   private constructor(env: Env, isProduction: boolean) {
     this.isProduction = isProduction
@@ -100,6 +104,7 @@ export class AppConfig {
     this.mailFrom = env.MAIL_FROM
     this.ratesAutoSync = env.RATES_AUTO_SYNC
     this.ratesSyncHours = env.RATES_SYNC_HOURS
+    this.decolectaToken = env.DECOLECTA_TOKEN ?? ''
   }
 
   static fromEnv(env: NodeJS.ProcessEnv = process.env): AppConfig {

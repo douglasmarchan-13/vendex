@@ -10,6 +10,7 @@ import { Avatar, Button, Flag, TEMPS, cx } from './ui'
 import { fmtDate, fmtTime, rel } from '../lib/dates'
 import { PAY_UI, dueText, payStatus } from '../lib/cobranza'
 import ContactFiles from './ContactFiles'
+import ProspectCheck from './ProspectCheck'
 
 export const TL = {
   llamada: { icon: Phone, cls: 'bg-indigo-100 text-indigo-600', label: 'Llamada' },
@@ -108,6 +109,8 @@ export default function ClientDrawer() {
               </div>
             ))}
           </dl>
+
+          {c.country === 'PE' && <ProspectCheck key={c.id} contact={c} />}
 
           <h3 className="mt-6 text-xs font-semibold text-slate-400">Tratos</h3>
           <ul className="mt-2 space-y-2">

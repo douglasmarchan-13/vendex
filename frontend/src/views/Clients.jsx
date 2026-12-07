@@ -3,6 +3,7 @@ import { Search, MessageCircle, Phone, Mail, History, FileSpreadsheet, Users } f
 import { useApp } from '../store'
 import { Avatar, Button, Card, Chip, Empty, Flag, TempBadge, cx } from '../components/ui'
 import { diffDays, rel } from '../lib/dates'
+import { ProspectDot } from '../components/ProspectCheck'
 
 const FILTERS = [
   { id: 'all', label: 'Todos' },
@@ -128,7 +129,7 @@ function Row({ c, client }) {
         <div className="flex items-center gap-3">
           <Avatar name={c.name} />
           <div className="min-w-0">
-            <p className="truncate font-medium text-slate-900">{c.name}</p>
+            <p className="flex items-center gap-1.5 font-medium text-slate-900"><span className="truncate">{c.name}</span><ProspectDot prospect={c.prospect} /></p>
             <p className="truncate text-xs text-slate-500">{c.company || 'Persona natural'}</p>
           </div>
         </div>
@@ -159,7 +160,7 @@ function MobileCard({ c, client }) {
       <div className="flex items-start gap-3">
         <Avatar name={c.name} />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-slate-900">{c.name}</p>
+          <p className="flex items-center gap-1.5 font-semibold text-slate-900"><span className="truncate">{c.name}</span><ProspectDot prospect={c.prospect} /></p>
           <p className="truncate text-xs text-slate-500">{c.company || 'Persona natural'}</p>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><Flag code={c.country} className="h-2.5 w-[15px]" /> {c.city} · {rel(lastContact(c))}</p>
         </div>

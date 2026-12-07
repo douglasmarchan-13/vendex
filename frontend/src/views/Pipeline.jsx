@@ -4,6 +4,7 @@ import { useApp } from '../store'
 import { STAGES } from '../data/mock'
 import { Avatar, Button, Chip, Flag, TempBadge, TEMPS, cx } from '../components/ui'
 import { diffDays, rel } from '../lib/dates'
+import { ProspectDot } from '../components/ProspectCheck'
 
 export default function Pipeline() {
   const { data, contactById, inCountry, usd, fromUSD, moveDeal, openModal, sellers: SELLERS, canManage, sellerFilter } = useApp()
@@ -154,7 +155,7 @@ function DealCard({ d, dragging, onDrag }) {
         <GripVertical size={14} className="ml-auto hidden text-slate-300 group-hover:block" />
       </div>
       <button onClick={() => openContact(c.id)} className="mt-2 block w-full text-left">
-        <p className="font-semibold leading-snug text-slate-900 hover:text-indigo-700">{c.name}</p>
+        <p className="font-semibold leading-snug text-slate-900 hover:text-indigo-700">{c.name}<ProspectDot prospect={c.prospect} className="mb-0.5 ml-1.5 align-middle" /></p>
         {c.company && <p className="truncate text-xs text-slate-500">{c.company}</p>}
         <p className="mt-2 flex items-start gap-1.5 text-[13px] text-slate-600"><Package size={14} className="mt-0.5 shrink-0 text-slate-400" /> {d.product}</p>
       </button>

@@ -1037,6 +1037,70 @@ export type Database = {
           },
         ];
       };
+      prospect_checks: {
+        Row: {
+          auto: Json;
+          checked_at: string | null;
+          checked_by: string | null;
+          company_id: string;
+          consent_at: string;
+          consent_by: string | null;
+          contact_id: string;
+          doc: string;
+          doc_type: string;
+          manual: Json;
+          ruc: string | null;
+          updated_at: string;
+          verdict: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          auto?: Json;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          company_id: string;
+          consent_at?: string;
+          consent_by?: string | null;
+          contact_id: string;
+          doc: string;
+          doc_type: string;
+          manual?: Json;
+          ruc?: string | null;
+          updated_at?: string;
+          verdict?: string;
+        };
+        Update: {
+          auto?: Json;
+          checked_at?: string | null;
+          checked_by?: string | null;
+          company_id?: string;
+          consent_at?: string;
+          consent_by?: string | null;
+          contact_id?: string;
+          doc?: string;
+          doc_type?: string;
+          manual?: Json;
+          ruc?: string | null;
+          updated_at?: string;
+          verdict?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "prospect_checks_company_id_fkey";
+            columns: ["company_id"];
+            isOneToOne: false;
+            referencedRelation: "companies";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "prospect_checks_contact_id_fkey";
+            columns: ["contact_id"];
+            isOneToOne: true;
+            referencedRelation: "contacts";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       snoozes: {
         Row: {
           company_id: string;

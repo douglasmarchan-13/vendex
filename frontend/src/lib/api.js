@@ -136,6 +136,16 @@ export const filesApi = {
   remove: (contactId, fileId) => http.del(`/contacts/${enc(contactId)}/files/${enc(fileId)}`),
 }
 
+/** Calificación del prospecto (Perú): RENIEC / SUNAT automáticos + verificaciones manuales guiadas */
+export const prospectApi = {
+  /** → { enabled, doc, autoConfigured, sources, check } */
+  get: (contactId) => http.get(`/contacts/${enc(contactId)}/prospect`),
+  /** { consent, refresh } → lo mismo + { activity, reused } */
+  run: (contactId, body) => http.post(`/contacts/${enc(contactId)}/prospect`, body),
+  /** status: 'ok' | 'alerta' | null (quitar) */
+  mark: (contactId, key, status, note = '') => http.put(`/contacts/${enc(contactId)}/prospect/manual/${enc(key)}`, { status, note }),
+}
+
 // En la base el tipo de actividad es 'email'; la interfaz lo llama 'correo'
 const ACTIVITY_TYPE = { correo: 'email' }
 

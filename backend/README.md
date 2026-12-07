@@ -56,12 +56,13 @@ Las fechas de la semilla son **relativas a hoy** (como en el mock), así la agen
 
 Para volver a los datos de demostración: `select public.seed_demo_data();` o `POST /api/admin/reset`.
 
-Después aplica, en orden, las migraciones de [`supabase/migrations/`](supabase/migrations/) (001 → 009).
+Después aplica, en orden, las migraciones de [`supabase/migrations/`](supabase/migrations/) (001 → 010).
 La **004** agrega `users.must_change_password` y la función `create_member_direct` (alta directa con contraseña
 temporal): el backend actual la necesita para iniciar sesión. La **005** agrega `companies.user_onboarding`
 (`invitacion` | `directa`): el método de alta de cada empresa, que fija el super admin.
 La **009** crea `prospect_checks` (calificación del prospecto en Perú: semáforo, consultas a RENIEC/SUNAT y
 verificaciones manuales). Si falta, la app sigue funcionando pero la sección de la ficha responde error.
+La **010** agrega el estado `preliminar` al semáforo (sin ella, evaluar o marcar una verificación responde error).
 
 ### Superadministrador
 

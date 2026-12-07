@@ -8,8 +8,8 @@ import { SupabaseService } from '../../core/supabase.service.js'
 import type { Json, Tables } from '../../database/database.types.js'
 import { decolecta, DecolectaError, type Fetcher } from './decolecta.js'
 import {
-  computeVerdict, type Finding, type ManualMark, manualSourcesFor, parseDoc, type ParsedDoc, reniecFinding,
-  rucConfirmed, sunatFinding, type Verdict,
+  computeVerdict, type Finding, type ManualMark, manualSourcesFor, missingRequired, parseDoc, type ParsedDoc, reniecFinding,
+  rucConfirmed, type SunatRuc, sunatFinding, type Verdict,
 } from './peru.js'
 import type { ManualBody, RunBody } from './prospects.schemas.js'
 
@@ -22,6 +22,7 @@ const MIN_REFRESH_MS = 10 * 60_000
 
 export const VERDICT_LABEL: Record<Verdict, string> = {
   viable: 'Viable',
+  preliminar: 'Preliminar',
   revisar: 'Revisar',
   descartar: 'Descartar',
   pendiente: 'Pendiente',
@@ -36,6 +37,8 @@ export class ProspectsService {
   private readonly log = new Logger('Prospectos')
   /** Reemplazable en pruebas */
   fetcher: Fetcher = fetch
+  /** El plan de Decolecta no incluye la ficha RUC completa: se deja de intentar hasta reiniciar */
+  private fullUnavailable = false
 
   constructor(
     private readonly sb: SupabaseService,
@@ -62,6 +65,7 @@ export class ProspectsService {
     const auto = (row?.auto ?? []) as unknown as Finding[]
     const manual = (row?.manual ?? {}) as unknown as Record<string, ManualMark>
     const sources = doc ? manualSourcesFor(doc, rucConfirmed(doc, auto)) : []
+    const stale = !doc || row?.doc !== doc.doc
     return {
       enabled,
       doc,
@@ -69,14 +73,17 @@ export class ProspectsService {
       sources,
       check: row
         ? {
-            verdict: row.verdict as Verdict,
+            // Se recalcula con las reglas vigentes (get() guarda el cambio si lo hubo)
+            verdict: stale ? (row.verdict as Verdict) : computeVerdict(auto, manual, sources),
             auto,
             manual,
+            /** Verificaciones clave sin revisar: sin ellas no pasa de "preliminar" */
+            missing: stale ? [] : missingRequired(manual, sources).map((s) => s.label),
             checkedAt: row.checked_at,
             consentAt: row.consent_at,
             consentBy: row.consent_by,
             // El documento cambió desde el análisis: hay que volver a evaluarlo
-            stale: !doc || row.doc !== doc.doc,
+            stale,
           }
         : null,
     }
@@ -84,7 +91,33 @@ export class ProspectsService {
 
   async get(t: Tenant, cid: string) {
     const contact = await this.contactOf(t, cid)
-    return this.view(contact, await this.rowOf(t, cid))
+    const row = await this.rowOf(t, cid)
+    const v = this.view(contact, row)
+    // Las reglas del semáforo cambiaron desde que se guardó: se actualiza para que las listas coincidan
+    if (row && v.check && v.check.verdict !== row.verdict) {
+      // Si falla (p. ej. falta la migración 010) la ficha igual se muestra con el semáforo recalculado
+      const { error } = await this.sb.db.from('prospect_checks').update({ verdict: v.check.verdict }).eq('contact_id', cid).eq('company_id', t.companyId)
+      if (error) this.log.warn(`No se pudo actualizar el semáforo de ${cid} (¿falta la migración 010?): ${error.message}`)
+    }
+    return v
+  }
+
+  /**
+   * SUNAT: primero la ficha completa (actividad, trabajadores…); si el plan no la incluye, la básica.
+   * Si la completa no encuentra el RUC se confirma con la básica (algunas respuestas de "no incluido" llegan como 400).
+   */
+  private async sunatLookup(token: string, ruc: string): Promise<SunatRuc | null> {
+    if (!this.fullUnavailable) {
+      try {
+        const full = await decolecta.rucFull(token, ruc, this.fetcher)
+        if (full) return full
+      } catch (e) {
+        if (!(e instanceof DecolectaError) || ![401, 402, 403].includes(e.status)) throw e
+        this.fullUnavailable = true
+        this.log.log('La ficha RUC completa no está incluida en el plan de Decolecta: se usa la consulta básica')
+      }
+    }
+    return decolecta.ruc(token, ruc, this.fetcher)
   }
 
   /** Consultas automáticas (RENIEC / SUNAT). Una fuente que falle no impide la otra. */
@@ -111,7 +144,7 @@ export class ProspectsService {
     if (p.type === 'dni') {
       tasks.push(safe('reniec', 'Identidad (RENIEC)', async () => reniecFinding(await decolecta.dni(token, p.doc, this.fetcher), contactName)))
     }
-    tasks.push(safe('sunat', 'Negocio (SUNAT)', async () => sunatFinding(p.ruc, await decolecta.ruc(token, p.ruc, this.fetcher), p.type === 'dni')))
+    tasks.push(safe('sunat', 'Negocio (SUNAT)', async () => sunatFinding(p.ruc, await this.sunatLookup(token, p.ruc), p.type === 'dni')))
     return Promise.all(tasks)
   }
 

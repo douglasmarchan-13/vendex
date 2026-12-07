@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, CheckCircle2, CircleDashed, ExternalLink, Info, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, CircleDashed, Copy, ExternalLink, Info, Loader2, RefreshCw, ShieldCheck, XCircle } from 'lucide-react'
 import { useApp } from '../store'
 import { prospectApi } from '../lib/api'
 import { rel } from '../lib/dates'
-import { Button, cx } from './ui'
+import { Button, cx, inputCls } from './ui'
 
 /** Semáforo de la calificación del prospecto */
 const VERDICT_UI = {
-  viable: { label: 'Viable', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', text: 'No hay señales en contra.' },
+  viable: { label: 'Viable', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 ring-emerald-200', text: 'No hay señales en contra y las deudas están revisadas.' },
+  preliminar: { label: 'Preliminar', dot: 'bg-sky-400', badge: 'bg-sky-50 text-sky-700 ring-sky-200', text: 'Identidad y negocio en regla, pero faltan revisar las deudas.' },
   revisar: { label: 'Revisar', dot: 'bg-amber-400', badge: 'bg-amber-50 text-amber-700 ring-amber-200', text: 'Hay algo que conviene revisar antes de avanzar.' },
   descartar: { label: 'Descartar', dot: 'bg-rose-500', badge: 'bg-rose-50 text-rose-700 ring-rose-200', text: 'Hay una señal fuerte en contra.' },
   pendiente: { label: 'Pendiente', dot: 'bg-slate-300', badge: 'bg-slate-100 text-slate-600 ring-slate-200', text: 'Falta revisar al menos una fuente.' },
@@ -80,10 +81,10 @@ export default function ProspectCheck({ contact }) {
     }
   }
 
-  const mark = async (key, status) => {
+  const mark = async (key, status, note = '') => {
     setBusy(key)
     try {
-      sync(await prospectApi.mark(cid, key, status))
+      sync(await prospectApi.mark(cid, key, status, note))
     } catch (e) {
       toast(`No se pudo guardar: ${e.message}`)
     } finally {
@@ -146,6 +147,16 @@ export default function ProspectCheck({ contact }) {
   }
 
   const v = VERDICT_UI[check.verdict] ?? VERDICT_UI.pendiente
+  const officialName = check.auto.find((f) => f.key === 'reniec')?.detail?.nombre || check.auto.find((f) => f.key === 'sunat')?.detail?.razonSocial || contact.name
+  const copyValue = (s) => (s.copy === 'ruc' ? doc.ruc : s.copy === 'dni' ? (doc.type === 'dni' ? doc.doc : '') : officialName)
+  const copy = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text)
+      toast(`Copiado: ${text}`, { tone: 'success' })
+    } catch {
+      toast('No se pudo copiar: selecciónalo a mano')
+    }
+  }
   const reviewed = sources.filter((s) => check.manual[s.key]).length
 
   return (
@@ -163,7 +174,10 @@ export default function ProspectCheck({ contact }) {
           </span>
           <span className="min-w-0 flex-1 truncate text-xs text-slate-500">{docLabel}{check.checkedAt && ` · ${rel(check.checkedAt)}`}</span>
         </div>
-        <p className="px-3 pt-2 text-xs text-slate-500">{v.text}</p>
+        <p className="px-3 pt-2 text-xs text-slate-500">
+          {v.text}
+          {check.missing?.length > 0 && <> Falta: <b className="font-medium text-slate-700">{check.missing.join(' y ')}</b>.</>}
+        </p>
 
         {check.stale && (
           <p className="mx-3 mt-2 rounded-lg bg-amber-50 px-2 py-1.5 text-xs text-amber-700">
@@ -180,6 +194,7 @@ export default function ProspectCheck({ contact }) {
                 <div className="min-w-0">
                   <p className="text-xs font-medium text-slate-500">{f.label}</p>
                   <p className="text-slate-700">{f.summary}</p>
+                  {f.key === 'sunat' && f.detail?.estado && <SunatDetail d={f.detail} />}
                 </div>
               </li>
             )
@@ -194,18 +209,19 @@ export default function ProspectCheck({ contact }) {
             <ul className="mt-2 space-y-3">
               {sources.map((s) => {
                 const m = check.manual[s.key]
-                const set = (status) => mark(s.key, m?.status === status ? null : status)
+                const set = (status) => mark(s.key, m?.status === status ? null : status, m?.note || '')
                 return (
                   <li key={s.key}>
                     <div className="flex items-center gap-2">
                       <a href={s.url} target="_blank" rel="noopener noreferrer" className="flex min-w-0 flex-1 items-center gap-1 text-sm font-medium text-slate-800 hover:text-indigo-600">
                         <span className="truncate">{s.label}</span> <ExternalLink size={12} className="shrink-0 text-slate-400" />
                       </a>
+                      {s.required && <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-600" title="Sin revisarla el semáforo no pasa de Preliminar">Clave</span>}
                       {s.paid && <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">De pago</span>}
                       {busy === s.key && <Loader2 size={13} className="animate-spin text-slate-400" />}
                     </div>
                     <p className="mt-0.5 text-xs text-slate-500">{s.hint}</p>
-                    <div className="mt-1.5 flex gap-1.5">
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
                       <button
                         type="button"
                         disabled={!!busy}
@@ -224,7 +240,29 @@ export default function ProspectCheck({ contact }) {
                       >
                         Alerta
                       </button>
+                      {copyValue(s) && (
+                        <button
+                          type="button"
+                          onClick={() => copy(copyValue(s))}
+                          title={`Copiar ${copyValue(s)} para pegarlo en la página`}
+                          className="ml-auto flex h-7 max-w-[45%] items-center gap-1 rounded-lg px-2 text-xs text-slate-500 hover:bg-slate-50 hover:text-indigo-600"
+                        >
+                          <Copy size={12} className="shrink-0" /> <span className="truncate">{copyValue(s)}</span>
+                        </button>
+                      )}
                     </div>
+                    {m && (
+                      <input
+                        key={m.at}
+                        defaultValue={m.note}
+                        maxLength={500}
+                        disabled={!!busy}
+                        placeholder={m.status === 'alerta' ? 'Qué encontraste (opcional). Ej. “2 demandas de cobro 2024”' : 'Nota (opcional)'}
+                        onBlur={(e) => e.target.value.trim() !== m.note && mark(s.key, m.status, e.target.value.trim())}
+                        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                        className={cx(inputCls, 'mt-1.5 !h-8 text-xs')}
+                      />
+                    )}
                   </li>
                 )
               })}
@@ -233,6 +271,31 @@ export default function ProspectCheck({ contact }) {
         )}
       </div>
     </Section>
+  )
+}
+
+/** Datos del RUC: dónde opera y qué tan grande es el negocio (lo de la ficha completa solo si el plan lo incluye) */
+function SunatDetail({ d }) {
+  const rows = [
+    ['Dirección fiscal', [d.direccion, d.lugar].filter(Boolean).join(' · ')],
+    ['Actividad', d.actividad],
+    ['Trabajadores', d.trabajadores],
+    ['Tipo', d.tipo],
+    ['Comercio exterior', d.comercioExterior],
+  ].filter(([, val]) => val && String(val).trim() && String(val).trim() !== '-')
+  const tags = [d.buenContribuyente && 'Buen contribuyente', d.agenteRetencion && 'Agente de retención'].filter(Boolean)
+  if (!rows.length && !tags.length) return null
+  return (
+    <div className="mt-1.5 space-y-0.5 rounded-lg bg-slate-50 px-2.5 py-2 text-xs">
+      {rows.map(([k, val]) => (
+        <p key={k} className="text-slate-600"><span className="text-slate-400">{k}:</span> {val}</p>
+      ))}
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1 pt-1">
+          {tags.map((t) => <span key={t} className="rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700">{t}</span>)}
+        </div>
+      )}
+    </div>
   )
 }
 

@@ -10,7 +10,8 @@
  */
 
 export type DocType = 'dni' | 'ruc'
-export type Verdict = 'viable' | 'revisar' | 'descartar' | 'pendiente'
+/** preliminar = sin señales en contra, pero faltan las verificaciones clave (deudas) */
+export type Verdict = 'viable' | 'preliminar' | 'revisar' | 'descartar' | 'pendiente'
 /** ok = buena señal · info = dato neutro · revisar / descartar = pesa en el semáforo · error / off = no se pudo o no está configurado */
 export type FindingStatus = 'ok' | 'info' | 'revisar' | 'descartar' | 'error' | 'off'
 
@@ -117,6 +118,11 @@ export interface SunatRuc {
   departamento?: string
   es_buen_contribuyente?: boolean
   es_agente_retencion?: boolean
+  // Solo en la ficha completa (/sunat/ruc/full)
+  tipo?: string
+  actividad_economica?: string
+  numero_trabajadores?: string | number
+  comercio_exterior?: string
 }
 
 /**
@@ -142,6 +148,11 @@ export function sunatFinding(ruc: string, data: SunatRuc | null, derived: boolea
     lugar: place,
     buenContribuyente: !!data.es_buen_contribuyente,
     agenteRetencion: !!data.es_agente_retencion,
+    // Ficha completa: tamaño y rubro del negocio (vacío si el plan solo da la consulta básica)
+    tipo: data.tipo ?? '',
+    actividad: data.actividad_economica ?? '',
+    trabajadores: data.numero_trabajadores == null ? '' : String(data.numero_trabajadores),
+    comercioExterior: data.comercio_exterior ?? '',
   }
   const who = `RUC ${ruc}${data.razon_social ? ` · ${data.razon_social}` : ''}`
   // NO HABIDO / NO HALLADO: SUNAT no lo encuentra en su domicilio fiscal
@@ -171,6 +182,10 @@ export interface ManualSource {
   appliesTo: 'persona' | 'ruc' | 'todos'
   /** Tiene costo por consulta */
   paid?: boolean
+  /** Sin revisarla el semáforo no pasa de "preliminar" */
+  required?: boolean
+  /** Qué dato copiar para pegarlo en la página oficial */
+  copy: 'ruc' | 'dni' | 'nombre'
 }
 
 export const MANUAL_SOURCES: ManualSource[] = [
@@ -181,6 +196,8 @@ export const MANUAL_SOURCES: ManualSource[] = [
     hint: 'Busca el RUC y abre "Deuda coactiva" y "Omisiones tributarias". Marca alerta si tiene deuda en cobranza coactiva.',
     onAlert: 'descartar',
     appliesTo: 'ruc',
+    required: true,
+    copy: 'ruc',
   },
   {
     key: 'redam',
@@ -189,6 +206,8 @@ export const MANUAL_SOURCES: ManualSource[] = [
     hint: 'Busca por DNI o nombre. Marca alerta si figura como deudor alimentario moroso.',
     onAlert: 'descartar',
     appliesTo: 'persona',
+    required: true,
+    copy: 'dni',
   },
   {
     key: 'cej',
@@ -197,6 +216,7 @@ export const MANUAL_SOURCES: ManualSource[] = [
     hint: 'Busca por nombre o razón social. Marca alerta si tiene demandas de cobro, ejecuciones o embargos recientes.',
     onAlert: 'revisar',
     appliesTo: 'todos',
+    copy: 'nombre',
   },
   {
     key: 'osce',
@@ -205,6 +225,7 @@ export const MANUAL_SOURCES: ManualSource[] = [
     hint: 'Busca el RUC: muestra socios, representantes y contratos con el Estado. "Sin problemas" si es proveedor vigente; alerta si está inhabilitado o sancionado.',
     onAlert: 'revisar',
     appliesTo: 'ruc',
+    copy: 'ruc',
   },
   {
     key: 'sunarp',
@@ -214,6 +235,7 @@ export const MANUAL_SOURCES: ManualSource[] = [
     onAlert: 'revisar',
     appliesTo: 'todos',
     paid: true,
+    copy: 'nombre',
   },
 ]
 
@@ -243,6 +265,11 @@ export function computeVerdict(auto: Finding[], manual: Record<string, ManualMar
   }
   if (weights.includes('descartar')) return 'descartar'
   if (weights.includes('revisar')) return 'revisar'
-  if (weights.includes('ok')) return 'viable'
-  return 'pendiente'
+  if (!weights.includes('ok')) return 'pendiente'
+  // Identidad y negocio en regla no dicen nada de deudas: "viable" solo con las verificaciones clave hechas
+  return missingRequired(manual, sources).length ? 'preliminar' : 'viable'
 }
+
+/** Verificaciones clave (deuda coactiva, REDAM) que aplican y aún no se marcaron */
+export const missingRequired = (manual: Record<string, ManualMark>, sources: ManualSource[]) =>
+  sources.filter((s) => s.required && !manual[s.key])

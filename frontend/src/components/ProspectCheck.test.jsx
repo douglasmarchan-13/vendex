@@ -11,8 +11,8 @@ vi.mock('../store', () => ({ useApp: () => app }))
 const contact = { id: 'c1', name: 'Roxana Delgado', country: 'PE', doc: '46027897' }
 const doc = { type: 'dni', doc: '46027897', ruc: '10460278975' }
 const sources = [
-  { key: 'redam', label: 'Deudores alimentarios (REDAM)', url: 'https://casillas.pj.gob.pe/redam/', hint: 'Busca por DNI.', onAlert: 'descartar' },
-  { key: 'sunarp', label: 'Propiedades (SUNARP)', url: 'https://sprl.sunarp.gob.pe/', hint: 'De pago.', onAlert: 'revisar', paid: true },
+  { key: 'redam', label: 'Deudores alimentarios (REDAM)', url: 'https://casillas.pj.gob.pe/redam/', hint: 'Busca por DNI.', onAlert: 'descartar', required: true, copy: 'dni' },
+  { key: 'sunarp', label: 'Propiedades (SUNARP)', url: 'https://sprl.sunarp.gob.pe/', hint: 'De pago.', onAlert: 'revisar', paid: true, copy: 'nombre' },
 ]
 const checked = (verdict, manual = {}) => ({
   enabled: true,
@@ -61,12 +61,12 @@ it('marcar una alerta en una fuente manual actualiza el semáforo; pulsarla de n
 
   await screen.findByText('Viable')
   await user.click(screen.getAllByRole('button', { name: 'Alerta' })[0])
-  expect(api.mark).toHaveBeenCalledWith('c1', 'redam', 'alerta')
+  expect(api.mark).toHaveBeenCalledWith('c1', 'redam', 'alerta', '')
   expect(await screen.findByText('Descartar')).toBeInTheDocument()
   expect(app.setProspect).toHaveBeenLastCalledWith('c1', { verdict: 'descartar', at: '2026-12-07T10:00:00Z' })
 
   await user.click(screen.getAllByRole('button', { name: 'Alerta' })[0])
-  expect(api.mark).toHaveBeenLastCalledWith('c1', 'redam', null)
+  expect(api.mark).toHaveBeenLastCalledWith('c1', 'redam', null, '')
 })
 
 it('sin DNI ni RUC válido pide cargarlo', async () => {
@@ -81,4 +81,40 @@ it('el puntito solo aparece si el prospecto se evaluó', () => {
   expect(screen.queryByRole('img')).not.toBeInTheDocument()
   rerender(<ProspectDot prospect={{ verdict: 'revisar', at: null }} />)
   expect(screen.getByRole('img', { name: 'Calificación: Revisar' })).toBeInTheDocument()
+})
+
+it('"Preliminar" dice qué falta, muestra los datos del RUC y permite copiar y anotar', async () => {
+  const user = userEvent.setup()
+  const writeText = vi.fn().mockResolvedValue()
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+  const base = checked('preliminar')
+  base.check.missing = ['Deudores alimentarios (REDAM)']
+  base.check.auto[0].detail = { nombre: 'DELGADO HUAMANI ROXANA KARINA' }
+  base.check.auto[1] = {
+    key: 'sunat', label: 'Negocio (SUNAT)', status: 'ok', summary: 'RUC 10460278975: ACTIVO y HABIDO.',
+    detail: { ruc: '10460278975', estado: 'ACTIVO', direccion: 'AV. LOS INCAS 123', lugar: 'AREQUIPA, AREQUIPA', actividad: 'CULTIVO DE CEREALES', trabajadores: '12', buenContribuyente: true },
+  }
+  api.get.mockResolvedValue(base)
+  const marked = checked('preliminar', { sunarp: { status: 'alerta', note: '', by: 'andres', at: 't1' } })
+  api.mark.mockResolvedValue(marked)
+  render(<ProspectCheck contact={contact} />)
+
+  expect(await screen.findByText('Preliminar')).toBeInTheDocument()
+  expect(screen.getByText('Deudores alimentarios (REDAM)', { selector: 'b' })).toBeInTheDocument()
+  expect(screen.getByText(/AV. LOS INCAS 123 · AREQUIPA/)).toBeInTheDocument()
+  expect(screen.getByText(/CULTIVO DE CEREALES/)).toBeInTheDocument()
+  expect(screen.getByText('Buen contribuyente')).toBeInTheDocument()
+  expect(screen.getByText('Clave')).toBeInTheDocument()
+
+  // REDAM copia el DNI; SUNARP el nombre oficial de RENIEC
+  await user.click(screen.getByRole('button', { name: '46027897' }))
+  expect(writeText).toHaveBeenCalledWith('46027897')
+  await user.click(screen.getByRole('button', { name: 'DELGADO HUAMANI ROXANA KARINA' }))
+  expect(writeText).toHaveBeenLastCalledWith('DELGADO HUAMANI ROXANA KARINA')
+
+  // Al marcar aparece la nota; se guarda al salir del campo
+  await user.click(screen.getAllByRole('button', { name: 'Alerta' })[1])
+  const note = await screen.findByPlaceholderText(/Qué encontraste/)
+  await user.type(note, 'Hipoteca BCP{Enter}')
+  expect(api.mark).toHaveBeenLastCalledWith('c1', 'sunarp', 'alerta', 'Hipoteca BCP')
 })

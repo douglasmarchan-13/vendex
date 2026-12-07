@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { decolecta, DecolectaError } from '../../src/modules/prospects/decolecta.js'
 import {
-  computeVerdict, type Finding, isValidRuc, manualSourcesFor, namesMatch, parseDoc, reniecFinding, rucCheckDigit, rucConfirmed,
+  computeVerdict, type Finding, isValidRuc, manualSourcesFor, missingRequired, namesMatch, parseDoc, reniecFinding, rucCheckDigit, rucConfirmed,
   rucFromDni, sunatFinding,
 } from '../../src/modules/prospects/peru.js'
 
@@ -46,6 +46,11 @@ describe('hallazgos', () => {
     expect(sunatFinding('20601030013', { ...base, estado: 'BAJA DE OFICIO' }, false).status).toBe('revisar')
   })
 
+  it('SUNAT: guarda los datos de la ficha completa cuando vienen', () => {
+    const f = sunatFinding('20601030013', { estado: 'ACTIVO', condicion: 'HABIDO', actividad_economica: 'CULTIVO DE CEREALES', numero_trabajadores: '45' }, false)
+    expect(f.detail).toMatchObject({ actividad: 'CULTIVO DE CEREALES', trabajadores: '45' })
+  })
+
   it('SUNAT: un RUC 10 inexistente es neutro (no tiene negocio); un RUC cargado inexistente pide revisar', () => {
     expect(sunatFinding('10460278975', null, true).status).toBe('info')
     expect(sunatFinding('20601030013', null, false).status).toBe('revisar')
@@ -72,13 +77,18 @@ describe('fuentes manuales y semáforo', () => {
     expect(rucConfirmed(ruc20, [])).toBe(true)
   })
 
-  it('descartar > revisar > viable > pendiente', () => {
+  it('descartar > revisar > viable / preliminar > pendiente', () => {
     const ok: Finding = { key: 'sunat', label: '', status: 'ok', summary: '' }
     const off: Finding = { key: 'auto', label: '', status: 'off', summary: '' }
     const mark = (status: 'ok' | 'alerta') => ({ status, note: '', by: null, at: '' })
     expect(computeVerdict([off], {})).toBe('pendiente')
-    expect(computeVerdict([ok], {})).toBe('viable')
-    expect(computeVerdict([off], { cej: mark('ok') })).toBe('viable')
+    // Identidad y negocio en regla no bastan: faltan las deudas
+    expect(computeVerdict([ok], {})).toBe('preliminar')
+    expect(computeVerdict([off], { cej: mark('ok') })).toBe('preliminar')
+    expect(computeVerdict([ok], { sunat_deuda: mark('ok'), redam: mark('ok') })).toBe('viable')
+    // Persona sin RUC: solo REDAM es clave
+    expect(computeVerdict([ok], { redam: mark('ok') }, manualSourcesFor(parseDoc('46027897')!, false))).toBe('viable')
+    expect(missingRequired({}, manualSourcesFor(parseDoc('46027897')!, true)).map((s) => s.key)).toEqual(['sunat_deuda', 'redam'])
     expect(computeVerdict([ok], { cej: mark('alerta') })).toBe('revisar')
     expect(computeVerdict([ok], { cej: mark('alerta'), redam: mark('alerta') })).toBe('descartar')
     // Una marca de una fuente desconocida no pesa
@@ -97,6 +107,7 @@ describe('cliente Decolecta', () => {
 
   it('token inválido o cupo agotado → error con mensaje claro', async () => {
     await expect(decolecta.dni('t', '46027897', reply(401, {}))).rejects.toThrow(DecolectaError)
+    await expect(decolecta.rucFull('t', '20601030013', reply(403, {}))).rejects.toMatchObject({ status: 403 })
     await expect(decolecta.dni('t', '46027897', reply(429, {}))).rejects.toThrow(/consultas del mes/)
   })
 

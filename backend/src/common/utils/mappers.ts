@@ -28,6 +28,8 @@ export const activity = (r: ActivityRow): Activity => ({ id: r.id, at: r.at, typ
 export interface Contact {
   id: string; name: string; company: string; country: string; city: string; region: string; phone: string
   doc: string; email: string; channel: string | null; owner: string | null; temp: string; createdAt: string
+  /** Semáforo de la calificación del prospecto (solo si se evaluó) */
+  prospect?: { verdict: string; at: string | null }
   timeline?: Activity[]
 }
 export const contact = (r: ContactRow & { activities?: ActivityRow[] }): Contact => ({

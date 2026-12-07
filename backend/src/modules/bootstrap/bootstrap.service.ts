@@ -6,6 +6,7 @@ import * as M from '../../common/utils/mappers.js'
 import { AppConfig } from '../../core/app-config.js'
 import { SupabaseService } from '../../core/supabase.service.js'
 import { type Catalogs, CatalogsService } from '../catalogs/catalogs.service.js'
+import { ProspectsService } from '../prospects/prospects.service.js'
 
 /** Misma forma que seed() en frontend/src/data/mock.js */
 export interface AppState {
@@ -29,6 +30,7 @@ export class BootstrapService {
     private readonly sb: SupabaseService,
     private readonly config: AppConfig,
     private readonly catalogs: CatalogsService,
+    private readonly prospects: ProspectsService,
   ) {}
 
   /**
@@ -67,9 +69,15 @@ export class BootstrapService {
       q(db.from('company_currency_rates').select('code, rate_per_usd').eq('company_id', cid)),
     ])
     const s = settings ? M.settings(settings) : { goalUSD: 0, plan: {} }
+    // Semáforo de la calificación del prospecto (Perú), para las listas
+    const prospects = await this.prospects.summaries(cid, contactRows.filter((c) => c.country_code === 'PE').map((c) => c.id))
 
     return {
-      contacts: contactRows.map(M.contact),
+      contacts: contactRows.map((r) => {
+        const c = M.contact(r)
+        const p = prospects[c.id]
+        return p ? { ...c, prospect: p } : c
+      }),
       deals: (dealRows as unknown as M.DealRow[]).map(M.deal),
       payments: (paymentRows as unknown as M.PaymentRow[]).map(M.payment),
       snoozed: M.snoozes(snoozes),

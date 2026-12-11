@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Search, ArrowRight, ArrowRightLeft, Package, CalendarDays, PauseCircle, Plus, GripVertical, PartyPopper } from 'lucide-react'
+import { Search, ArrowRight, ArrowRightLeft, Package, CalendarDays, PauseCircle, Plus, GripVertical, PartyPopper, ChevronDown, CheckCircle2, CalendarClock } from 'lucide-react'
 import { useApp } from '../store'
 import { STAGES } from '../data/mock'
 import { Avatar, Button, Chip, Flag, TempBadge, TEMPS, cx } from '../components/ui'
@@ -129,8 +129,25 @@ export default function Pipeline() {
   )
 }
 
+/** Fecha local YYYY-MM-DD dentro de N días */
+const ymd = (n) => {
+  const t = new Date()
+  t.setDate(t.getDate() + n)
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
+}
+
+/** Días desde hoy hasta una fecha YYYY-MM-DD (calendario local) */
+const daysUntil = (v) => {
+  const [y, m, d] = v.split('-').map(Number)
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  return Math.round((new Date(y, m - 1, d) - today) / 86400000)
+}
+
 function DealCard({ d, dragging, onDrag }) {
-  const { contactById, money, original, currency, moveDeal, openContact, pauseDeal, sellers: SELLERS } = useApp()
+  const { contactById, money, original, currency, moveDeal, openContact, pauseDeal, snoozeDeal, logActivity, sellers: SELLERS } = useApp()
+  const [menu, setMenu] = useState(false)
+  const [nextDate, setNextDate] = useState(() => ymd(3))
   const c = contactById[d.contactId]
   const idx = STAGES.findIndex((s) => s.id === d.stage)
   const next = STAGES[idx + 1]
@@ -163,16 +180,70 @@ function DealCard({ d, dragging, onDrag }) {
         <span className={cx('text-[15px] font-bold tabular-nums', won ? 'text-emerald-600' : 'text-slate-900')}>{money(d.amount, d.currency)}</span>
         {d.currency !== currency && <span className="text-[11px] tabular-nums text-slate-400">{original(d.amount, d.currency)}</span>}
       </div>
-      <div
-        className={cx(
-          'mt-2.5 flex items-start gap-1.5 rounded-lg px-2 py-1.5 text-xs',
-          won ? 'bg-emerald-50 text-emerald-700' : due === 'late' ? 'bg-rose-50 text-rose-700' : due === 'today' ? 'bg-indigo-50 text-indigo-700' : 'bg-slate-50 text-slate-600'
+      <div className="relative mt-2.5">
+        <button
+          type="button"
+          disabled={!due}
+          onClick={() => setMenu((v) => !v)}
+          title={due ? 'Actualizar seguimiento' : undefined}
+          className={cx(
+            'flex w-full items-start gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs',
+            won ? 'bg-emerald-50 text-emerald-700' : due === 'late' ? 'bg-rose-50 text-rose-700 ring-1 ring-inset ring-rose-200 hover:bg-rose-100' : due === 'today' ? 'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-200 hover:bg-indigo-100' : 'bg-slate-50 text-slate-600',
+            due ? 'cursor-pointer' : 'cursor-default'
+          )}
+        >
+          <CalendarDays size={13} className="mt-px shrink-0" />
+          <span className="line-clamp-2 flex-1">
+            {won ? <>Cerrado {rel(d.closedAt).toLowerCase()} · {d.nextAction}</> : <><b className="font-semibold">{due === 'late' ? `Vencido (${rel(d.nextAt).toLowerCase()})` : rel(d.nextAt)}</b> · {d.nextAction}</>}
+          </span>
+          {due && <ChevronDown size={13} className="mt-px shrink-0" />}
+        </button>
+        {menu && (
+          <>
+            <div className="fixed inset-0 z-10" onClick={() => setMenu(false)} />
+            <div className="absolute left-0 right-0 top-full z-20 mt-1 rounded-lg border border-slate-200 bg-white p-1 text-xs shadow-lg">
+              <div className="rounded-md bg-emerald-50/60 p-2">
+                <p className="flex items-center gap-2 font-medium text-emerald-700"><CheckCircle2 size={14} /> Ya se realizó</p>
+                <label className="mt-1.5 block text-[11px] text-slate-500">Próximo seguimiento</label>
+                <div className="mt-1 flex gap-1.5">
+                  <input
+                    type="date"
+                    value={nextDate}
+                    min={ymd(0)}
+                    onChange={(e) => setNextDate(e.target.value)}
+                    className="h-7 min-w-0 flex-1 rounded-md border border-slate-200 bg-white px-1.5 text-xs outline-none focus:border-indigo-400"
+                  />
+                  <button
+                    disabled={!nextDate}
+                    className="h-7 rounded-md bg-emerald-600 px-2.5 font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                    onClick={() => { logActivity(c.id, 'nota', `Seguimiento realizado: ${d.nextAction}`); snoozeDeal(d.id, daysUntil(nextDate)); setMenu(false) }}
+                  >
+                    Guardar
+                  </button>
+                </div>
+              </div>
+              <p className="px-2 pb-0.5 pt-1.5 text-[11px] font-medium text-slate-400">Reagendar para…</p>
+              {[[1, 'Mañana'], [3, 'En 3 días'], [7, 'En 1 semana'], [14, 'En 2 semanas']].map(([n, label]) => (
+                <button
+                  key={n}
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-slate-700 hover:bg-slate-100"
+                  onClick={() => { snoozeDeal(d.id, n); setMenu(false) }}
+                >
+                  <CalendarClock size={14} className="text-slate-400" /> {label}
+                </button>
+              ))}
+              <label className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-slate-700 hover:bg-slate-100">
+                <CalendarDays size={14} className="text-slate-400" /> Otra fecha
+                <input
+                  type="date"
+                  min={ymd(1)}
+                  onChange={(e) => { if (e.target.value) { snoozeDeal(d.id, daysUntil(e.target.value)); setMenu(false) } }}
+                  className="ml-auto h-7 w-[8.5rem] rounded-md border border-slate-200 bg-white px-1.5 text-xs outline-none focus:border-indigo-400"
+                />
+              </label>
+            </div>
+          </>
         )}
-      >
-        <CalendarDays size={13} className="mt-px shrink-0" />
-        <span className="line-clamp-2">
-          {won ? <>Cerrado {rel(d.closedAt).toLowerCase()} · {d.nextAction}</> : <><b className="font-semibold">{due === 'late' ? `Vencido (${rel(d.nextAt).toLowerCase()})` : rel(d.nextAt)}</b> · {d.nextAction}</>}
-        </span>
       </div>
       <div className="mt-2 flex items-center gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-400" title={SELLERS[c.owner]?.name}>
